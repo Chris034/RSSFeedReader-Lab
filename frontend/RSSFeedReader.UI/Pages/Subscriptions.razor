@@ -1,0 +1,80 @@
+@page "/"
+@inject HttpClient Http
+
+<PageTitle>RSS Feed Subscriptions</PageTitle>
+
+<h1>RSS Feed Subscriptions</h1>
+
+<div>
+    <label for="feed-url">Feed URL</label>
+    <input id="feed-url" @bind="FeedUrl" @bind:event="oninput" />
+    <button @onclick="AddSubscription" disabled="@IsSubmitting">Add Subscription</button>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Message))
+{
+    <p role="alert">@Message</p>
+}
+
+@if (SubscriptionsList.Count == 0)
+{
+    <p>No subscriptions yet.</p>
+}
+else
+{
+    <ul>
+        @foreach (var subscription in SubscriptionsList)
+        {
+            <li>@subscription.Url</li>
+        }
+    </ul>
+}
+
+@code {
+    private string FeedUrl { get; set; } = string.Empty;
+    private string? Message { get; set; }
+    private bool IsSubmitting { get; set; }
+    private List<Subscription> SubscriptionsList { get; set; } = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshSubscriptions();
+    }
+
+    private async Task AddSubscription()
+    {
+        Message = null;
+
+        if (string.IsNullOrWhiteSpace(FeedUrl))
+        {
+            Message = "A URL is required.";
+            return;
+        }
+
+        IsSubmitting = true;
+        try
+        {
+            var response = await Http.PostAsJsonAsync("subscriptions", new Subscription(FeedUrl));
+            if (response.IsSuccessStatusCode)
+            {
+                FeedUrl = string.Empty;
+                await RefreshSubscriptions();
+            }
+            else
+            {
+                Message = "Unable to add the subscription.";
+            }
+        }
+        finally
+        {
+            IsSubmitting = false;
+        }
+    }
+
+    private async Task RefreshSubscriptions()
+    {
+        SubscriptionsList = await Http.GetFromJsonAsync<List<Subscription>>("subscriptions") ?? [];
+    }
+
+    private sealed record Subscription(string Url);
+}
